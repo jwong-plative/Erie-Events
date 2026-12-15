@@ -9,6 +9,13 @@
  * Verify the NScriptType tag and the context API in a sandbox before production.
  */
 define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
+    // Diagnostic only. When true, vendor bills post a 1.00 reclass pair on the first
+    // expense line's account (not AP) so we can tell whether NetSuite drops AP lines
+    // specifically or all custom lines. Leave false for normal use.
+    const DIAG_MODE = false;
+    // NetSuite rejects an entity on AP-account custom lines for book-specific transactions
+    // ("Setting entity on GL line with account of type AcctPay is not allowed"). Keep false.
+    const SET_AP_ENTITY = false;
     const LINE_SUBLISTS = ['expense', 'item'];
 
     /** Location mix from the expense and item sublists of a bill or credit. */
@@ -55,14 +62,14 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
             if (l.debit) setField(line, 'debitAmount', l.debit);
             if (l.credit) setField(line, 'creditAmount', l.credit);
             // Lines that post to Accounts Payable need the vendor as entity.
-            if (entityId && String(l.accountId) === String(apAccountId)) setField(line, 'entityId', Number(entityId));
+            if (SET_AP_ENTITY && entityId && String(l.accountId) === String(apAccountId)) setField(line, 'entityId', Number(entityId));
             setField(line, 'memo', memo);
         });
         const count = typeof customLines.count === 'function' ? customLines.count() : customLines.count;
         const first = count ? customLines.getLine({ index: 0 }) || customLines.getLine(0) : null;
         log.audit({
             title: 'Reclass readback',
-            details: JSON.stringify({ count, firstLineMembers: members(first), first: first && { accountId: first.accountId, debitAmount: first.debitAmount, creditAmount: first.creditAmount, locationId: first.locationId, entityId: first.entityId } }),
+            details: JSON.stringify({ count, firstLineMembers: members(first), first: first && { accountId: first.accountId, debitAmount: first.debitAmount, creditAmount: first.creditAmount, locationId: first.locationId, entityId: first.entityId, isBookSpecific: first.isBookSpecific } }),
         });
     }
 
@@ -116,6 +123,16 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
                 apAccountId = rec.getValue({ fieldId: 'apacct' });
             }
             const entityId = rec.getValue({ fieldId: 'entity' });
+            if (DIAG_MODE && type === 'vendorbill') {
+                const expAcct = rec.getSublistValue({ sublistId: 'expense', fieldId: 'account', line: 0 });
+                const expLoc = rec.getSublistValue({ sublistId: 'expense', fieldId: 'location', line: 0 });
+                lines = [
+                    { accountId: expAcct, locationId: expLoc, debit: 1, credit: 0 },
+                    { accountId: expAcct, locationId: null, debit: 0, credit: 1 },
+                ];
+                apAccountId = null;
+                log.audit({ title: 'DIAG_MODE lines', details: JSON.stringify(lines) });
+            }
             log.audit({ title: 'Reclass lines computed', details: JSON.stringify(lines) });
             if (lines.length) {
                 addLines(context.customLines, lines, 'Location reclass', apAccountId, entityId);
