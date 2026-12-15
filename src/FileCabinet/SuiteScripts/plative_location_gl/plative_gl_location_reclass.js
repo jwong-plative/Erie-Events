@@ -19,7 +19,7 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
     // Internal ID of the "000 Undesignated" location. Required when Locations are
     // mandatory on GL lines: the offset side of each reclass pair posts here.
     // Find it in Lists > Accounting > Locations (enable the Internal ID column).
-    const OFFSET_LOCATION_ID = null;
+    const OFFSET_LOCATION_ID = 13;
     const LINE_SUBLISTS = ['expense', 'item'];
 
     /** Location mix from the expense and item sublists of a bill or credit. */
