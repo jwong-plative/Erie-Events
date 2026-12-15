@@ -87,16 +87,27 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
         });
     }
 
+    function members(obj) {
+        if (!obj) return [];
+        const proto = Object.getPrototypeOf(obj);
+        return Object.getOwnPropertyNames(obj).concat(proto ? Object.getOwnPropertyNames(proto) : []);
+    }
+
     function customizeGlImpact(context) {
         try {
             const rec = context.transactionRecord;
             const type = rec.type;
+            log.audit({ title: 'Reclass start', details: JSON.stringify({ type, context: members(context), customLines: members(context.customLines) }) });
             let lines = [];
             if (type === 'vendorbill' || type === 'vendorcredit') lines = handleBill(rec, type);
             else if (type === 'vendorpayment') lines = handlePayment(rec);
-            if (lines.length) addLines(context.customLines, lines, 'Location reclass');
+            log.audit({ title: 'Reclass lines computed', details: JSON.stringify(lines) });
+            if (lines.length) {
+                addLines(context.customLines, lines, 'Location reclass');
+                log.audit({ title: 'Reclass lines added', details: String(lines.length) });
+            }
         } catch (e) {
-            log.error({ title: 'Location reclass plug-in failed', details: e });
+            log.error({ title: 'Location reclass plug-in failed', details: e && e.stack ? e.stack : e });
             throw e;
         }
     }
