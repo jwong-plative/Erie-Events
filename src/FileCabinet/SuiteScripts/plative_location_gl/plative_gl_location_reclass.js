@@ -16,6 +16,10 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
     // NetSuite rejects an entity on AP-account custom lines for book-specific transactions
     // ("Setting entity on GL line with account of type AcctPay is not allowed"). Keep false.
     const SET_AP_ENTITY = false;
+    // Internal ID of the "000 Undesignated" location. Required when Locations are
+    // mandatory on GL lines: the offset side of each reclass pair posts here.
+    // Find it in Lists > Accounting > Locations (enable the Internal ID column).
+    const OFFSET_LOCATION_ID = null;
     const LINE_SUBLISTS = ['expense', 'item'];
 
     /** Location mix from the expense and item sublists of a bill or credit. */
@@ -79,6 +83,7 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
             apAccountId: rec.getValue({ fieldId: 'account' }),
             total: Number(rec.getValue({ fieldId: 'usertotal' })) || 0,
             lineMix: readLineMix(rec),
+            offsetLocationId: OFFSET_LOCATION_ID,
         });
     }
 
@@ -99,6 +104,7 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
             apAccountId: rec.getValue({ fieldId: 'apacct' }),
             bankAccountId: rec.getValue({ fieldId: 'account' }),
             applied,
+            offsetLocationId: OFFSET_LOCATION_ID,
         });
     }
 

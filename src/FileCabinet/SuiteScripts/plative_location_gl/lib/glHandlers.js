@@ -15,7 +15,7 @@ define(['./locationAllocation', './reclassLines'], (alloc, reclass) => {
     function buildBillLines(data) {
         const allocation = alloc.allocateByMix(data.total, data.lineMix);
         const side = data.recordType === 'vendorcredit' ? 'debit' : 'credit';
-        return reclass.buildReclassLines({ accountId: data.apAccountId, allocation, side });
+        return reclass.buildReclassLines({ accountId: data.apAccountId, allocation, side, offsetLocationId: data.offsetLocationId });
     }
 
     /**
@@ -28,8 +28,8 @@ define(['./locationAllocation', './reclassLines'], (alloc, reclass) => {
     function buildPaymentLines(data) {
         const allocation = alloc.combineMixes(data.applied.map((a) => ({ weight: a.amount, mix: a.mix })));
         return [
-            ...reclass.buildReclassLines({ accountId: data.apAccountId, allocation, side: 'debit' }),
-            ...reclass.buildReclassLines({ accountId: data.bankAccountId, allocation, side: 'credit' }),
+            ...reclass.buildReclassLines({ accountId: data.apAccountId, allocation, side: 'debit', offsetLocationId: data.offsetLocationId }),
+            ...reclass.buildReclassLines({ accountId: data.bankAccountId, allocation, side: 'credit', offsetLocationId: data.offsetLocationId }),
         ];
     }
 

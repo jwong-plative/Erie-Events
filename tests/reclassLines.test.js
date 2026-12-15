@@ -20,3 +20,8 @@ test('lines net to zero', () => {
   const net = l.reduce((s, x) => s + x.debit - x.credit, 0);
   expect(Math.round(net * 100)).toBe(0);
 });
+
+test('offset line posts at offsetLocationId when given', () => {
+  const l = buildReclassLines({ accountId: '200', allocation: alloc, side: 'credit', offsetLocationId: '99' });
+  expect(l[1]).toEqual({ accountId: '200', locationId: '99', credit: 0, debit: 60 });
+});

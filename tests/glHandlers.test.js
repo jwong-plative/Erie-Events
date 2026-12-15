@@ -50,3 +50,11 @@ test('unlocated bill lines stay unlocated', () => {
   const l = buildPaymentLines({ apAccountId: 'AP', bankAccountId: 'BK', applied: [{ amount: 100, mix: [{ locationId: null, amount: 1 }] }] });
   expect(l).toEqual([]);
 });
+
+test('offsetLocationId flows to bill and payment offset lines', () => {
+  const b = buildBillLines({ recordType: 'vendorbill', apAccountId: 'AP', total: 400, lineMix: mix2, offsetLocationId: '99' });
+  expect(b.every((x) => x.locationId !== null)).toBe(true);
+  const p = buildPaymentLines({ apAccountId: 'AP', bankAccountId: 'BK', applied: [{ amount: 100, mix: mix2 }], offsetLocationId: '99' });
+  expect(p.every((x) => x.locationId !== null)).toBe(true);
+  expect(net(p, 'AP')).toBe(0);
+});
