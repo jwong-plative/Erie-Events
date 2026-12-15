@@ -26,14 +26,35 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
         return mix;
     }
 
+    /**
+     * Sets a value on a custom GL line. Supports setter methods (setAccountId)
+     * and plain properties (accountId), since the line object shape varies by release.
+     * If neither exists, logs the members the object does have and throws.
+     */
+    function setField(line, field, value) {
+        const setter = 'set' + field.charAt(0).toUpperCase() + field.slice(1);
+        if (typeof line[setter] === 'function') {
+            line[setter](value);
+        } else if (field in line) {
+            line[field] = value;
+        } else {
+            const proto = Object.getPrototypeOf(line) || {};
+            log.error({
+                title: 'Unsupported custom line field: ' + field,
+                details: JSON.stringify({ own: Object.getOwnPropertyNames(line), proto: Object.getOwnPropertyNames(proto) }),
+            });
+            throw new Error('Custom GL line does not support ' + field);
+        }
+    }
+
     function addLines(customLines, lines, memo) {
         lines.forEach((l) => {
             const line = customLines.addNewLine();
-            line.setAccountId(Number(l.accountId));
-            if (l.locationId) line.setLocationId(Number(l.locationId));
-            if (l.debit) line.setDebitAmount(l.debit);
-            if (l.credit) line.setCreditAmount(l.credit);
-            line.setMemo(memo);
+            setField(line, 'accountId', Number(l.accountId));
+            if (l.locationId) setField(line, 'locationId', Number(l.locationId));
+            if (l.debit) setField(line, 'debitAmount', l.debit);
+            if (l.credit) setField(line, 'creditAmount', l.credit);
+            setField(line, 'memo', memo);
         });
     }
 
