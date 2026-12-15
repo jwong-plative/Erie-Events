@@ -47,14 +47,22 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
         }
     }
 
-    function addLines(customLines, lines, memo) {
+    function addLines(customLines, lines, memo, apAccountId, entityId) {
         lines.forEach((l) => {
             const line = customLines.addNewLine();
             setField(line, 'accountId', Number(l.accountId));
             if (l.locationId) setField(line, 'locationId', Number(l.locationId));
             if (l.debit) setField(line, 'debitAmount', l.debit);
             if (l.credit) setField(line, 'creditAmount', l.credit);
+            // Lines that post to Accounts Payable need the vendor as entity.
+            if (entityId && String(l.accountId) === String(apAccountId)) setField(line, 'entityId', Number(entityId));
             setField(line, 'memo', memo);
+        });
+        const count = typeof customLines.count === 'function' ? customLines.count() : customLines.count;
+        const first = count ? customLines.getLine({ index: 0 }) || customLines.getLine(0) : null;
+        log.audit({
+            title: 'Reclass readback',
+            details: JSON.stringify({ count, firstLineMembers: members(first), first: first && { accountId: first.accountId, debitAmount: first.debitAmount, creditAmount: first.creditAmount, locationId: first.locationId, entityId: first.entityId } }),
         });
     }
 
@@ -99,11 +107,18 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
             const type = rec.type;
             log.audit({ title: 'Reclass start', details: JSON.stringify({ type, context: members(context), customLines: members(context.customLines) }) });
             let lines = [];
-            if (type === 'vendorbill' || type === 'vendorcredit') lines = handleBill(rec, type);
-            else if (type === 'vendorpayment') lines = handlePayment(rec);
+            let apAccountId = null;
+            if (type === 'vendorbill' || type === 'vendorcredit') {
+                lines = handleBill(rec, type);
+                apAccountId = rec.getValue({ fieldId: 'account' });
+            } else if (type === 'vendorpayment') {
+                lines = handlePayment(rec);
+                apAccountId = rec.getValue({ fieldId: 'apacct' });
+            }
+            const entityId = rec.getValue({ fieldId: 'entity' });
             log.audit({ title: 'Reclass lines computed', details: JSON.stringify(lines) });
             if (lines.length) {
-                addLines(context.customLines, lines, 'Location reclass');
+                addLines(context.customLines, lines, 'Location reclass', apAccountId, entityId);
                 log.audit({ title: 'Reclass lines added', details: String(lines.length) });
             }
         } catch (e) {
