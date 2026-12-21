@@ -58,3 +58,23 @@ test('offsetLocationId flows to bill and payment offset lines', () => {
   expect(p.every((x) => x.locationId !== null)).toBe(true);
   expect(net(p, 'AP')).toBe(0);
 });
+
+const mix3 = [{ locationId: '9', amount: 500 }, { locationId: '5', amount: 2300 }, { locationId: '12', amount: 1000 }];
+test('bill reclasses only allowed locations', () => {
+  const l = buildBillLines({ recordType: 'vendorbill', apAccountId: 'AP', total: 3800, lineMix: mix3, offsetLocationId: '99', allowedLocationIds: ['9', '5'] });
+  expect(at(l, 'AP', '9')).toBe(-500);
+  expect(at(l, 'AP', '5')).toBe(-2300);
+  expect(at(l, 'AP', '12')).toBe(0);
+  expect(net(l, 'AP')).toBe(0);
+});
+test('payment reclasses only allowed locations, AP and Bank', () => {
+  const l = buildPaymentLines({ apAccountId: 'AP', bankAccountId: 'BK', applied: [{ amount: 3800, mix: mix3 }], offsetLocationId: '99', allowedLocationIds: ['9'] });
+  expect(at(l, 'AP', '9')).toBe(500);
+  expect(at(l, 'BK', '9')).toBe(-500);
+  expect(at(l, 'AP', '5')).toBe(0);
+  expect(at(l, 'AP', '12')).toBe(0);
+});
+test('empty allowlist reclasses every location', () => {
+  const l = buildBillLines({ recordType: 'vendorbill', apAccountId: 'AP', total: 3800, lineMix: mix3, allowedLocationIds: [] });
+  expect(at(l, 'AP', '12')).toBe(-1000);
+});

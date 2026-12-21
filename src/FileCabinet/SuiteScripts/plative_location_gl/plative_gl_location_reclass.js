@@ -20,6 +20,10 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
     // mandatory on GL lines: the offset side of each reclass pair posts here.
     // Find it in Lists > Accounting > Locations (enable the Internal ID column).
     const OFFSET_LOCATION_ID = 13;
+    // Only these locations are reclassed. Internal IDs: 9 = 600 Sheraton Hotel,
+    // 5 = 700 Courtyard Hotel (inferred from sandbox logs, confirm in Lists >
+    // Accounting > Locations). An empty list reclasses every location.
+    const ALLOWED_LOCATION_IDS = ['9', '5'];
     const LINE_SUBLISTS = ['expense', 'item'];
 
     /** Location mix from the expense and item sublists of a bill or credit. */
@@ -84,6 +88,7 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
             total: Number(rec.getValue({ fieldId: 'usertotal' })) || 0,
             lineMix: readLineMix(rec),
             offsetLocationId: OFFSET_LOCATION_ID,
+            allowedLocationIds: ALLOWED_LOCATION_IDS,
         });
     }
 
@@ -105,6 +110,7 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
             bankAccountId: rec.getValue({ fieldId: 'account' }),
             applied,
             offsetLocationId: OFFSET_LOCATION_ID,
+            allowedLocationIds: ALLOWED_LOCATION_IDS,
         });
     }
 

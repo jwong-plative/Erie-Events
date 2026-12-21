@@ -6,6 +6,17 @@
  */
 define(['./locationAllocation', './reclassLines'], (alloc, reclass) => {
     /**
+     * Keep only allocation rows whose location is in allowedLocationIds.
+     * An empty or missing list keeps every row. Proportions are computed before
+     * filtering, so excluded locations never change the allowed locations' amounts.
+     */
+    function filterAllocation(allocation, allowedLocationIds) {
+        if (!allowedLocationIds || allowedLocationIds.length === 0) return allocation;
+        const allowed = new Set(allowedLocationIds.map(String));
+        return allocation.filter((row) => row.locationId !== null && allowed.has(String(row.locationId)));
+    }
+
+    /**
      * Vendor Bill: AP posts as a credit, so the reclass credits AP at each line location.
      * Vendor Credit: AP posts as a debit, so the sides reverse.
      *
@@ -13,7 +24,7 @@ define(['./locationAllocation', './reclassLines'], (alloc, reclass) => {
      *          lineMix: Array<{locationId: (string|null), amount: number}>}} data
      */
     function buildBillLines(data) {
-        const allocation = alloc.allocateByMix(data.total, data.lineMix);
+        const allocation = filterAllocation(alloc.allocateByMix(data.total, data.lineMix), data.allowedLocationIds);
         const side = data.recordType === 'vendorcredit' ? 'debit' : 'credit';
         return reclass.buildReclassLines({ accountId: data.apAccountId, allocation, side, offsetLocationId: data.offsetLocationId });
     }
@@ -26,7 +37,7 @@ define(['./locationAllocation', './reclassLines'], (alloc, reclass) => {
      *          applied: Array<{amount: number, mix: Array<{locationId: (string|null), amount: number}>}>}} data
      */
     function buildPaymentLines(data) {
-        const allocation = alloc.combineMixes(data.applied.map((a) => ({ weight: a.amount, mix: a.mix })));
+        const allocation = filterAllocation(alloc.combineMixes(data.applied.map((a) => ({ weight: a.amount, mix: a.mix }))), data.allowedLocationIds);
         return [
             ...reclass.buildReclassLines({ accountId: data.apAccountId, allocation, side: 'debit', offsetLocationId: data.offsetLocationId }),
             ...reclass.buildReclassLines({ accountId: data.bankAccountId, allocation, side: 'credit', offsetLocationId: data.offsetLocationId }),
