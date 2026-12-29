@@ -30,6 +30,28 @@ define(['N/ui/dialog'], (dialog) => {
 
     const label = (sublistId) => (sublistId === 'expense' ? 'Expense' : 'Item');
 
+    // Best effort: flag the current line's fields as mandatory so the UI shows the asterisk.
+    // NetSuite does not reliably honor this on sublist columns, so validateLine and saveRecord still enforce it.
+    const markMandatory = (rec, sublistId) => {
+        if (!SUBLISTS.includes(sublistId)) return;
+        REQUIRED_FIELDS.forEach((f) => {
+            try {
+                const fld = rec.getCurrentSublistField({ sublistId, fieldId: f.id });
+                if (fld) fld.isMandatory = true;
+            } catch (e) {
+                // Field not available on this form or line. Ignore.
+            }
+        });
+    };
+
+    const pageInit = (context) => {
+        SUBLISTS.forEach((sublistId) => markMandatory(context.currentRecord, sublistId));
+    };
+
+    const lineInit = (context) => {
+        markMandatory(context.currentRecord, context.sublistId);
+    };
+
     const validateLine = (context) => {
         const { currentRecord: rec, sublistId } = context;
         if (!SUBLISTS.includes(sublistId)) return true;
@@ -76,5 +98,5 @@ define(['N/ui/dialog'], (dialog) => {
         return true;
     };
 
-    return { validateLine, saveRecord };
+    return { pageInit, lineInit, validateLine, saveRecord };
 });
