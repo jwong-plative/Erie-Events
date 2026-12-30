@@ -8,7 +8,7 @@
  *
  * Verify the NScriptType tag and the context API in a sandbox before production.
  */
-define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
+define(['N/record', 'N/search', 'N/log', './lib/glHandlers'], (record, search, log, handlers) => {
     // Diagnostic only. When true, vendor bills post a 1.00 reclass pair on the first
     // expense line's account (not AP) so we can tell whether NetSuite drops AP lines
     // specifically or all custom lines. Leave false for normal use.
@@ -20,11 +20,28 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
     // mandatory on GL lines: the offset side of each reclass pair posts here.
     // Find it in Lists > Accounting > Locations (enable the Internal ID column).
     const OFFSET_LOCATION_ID = 13;
-    // Only these locations are reclassed. Internal IDs: 9 = 600 Sheraton Hotel,
-    // 5 = 700 Courtyard Hotel (inferred from sandbox logs, confirm in Lists >
-    // Accounting > Locations). An empty list reclasses every location.
-    const ALLOWED_LOCATION_IDS = ['9', '5'];
+    // Only locations with this Location checkbox ticked are reclassed. No ticked
+    // locations means no reclass. Loaded fresh on every execution so a toggle
+    // takes effect on the next posting. Existing postings change only when re-saved.
+    const RECLASS_FLAG_FIELD_ID = 'custrecord_pla_gl_reclass';
     const LINE_SUBLISTS = ['expense', 'item'];
+
+    /** Internal IDs of active locations with the reclass checkbox ticked. One search per execution. */
+    function loadAllowedLocationIds() {
+        const ids = [];
+        search
+            .create({
+                type: search.Type.LOCATION,
+                filters: [[RECLASS_FLAG_FIELD_ID, 'is', 'T'], 'AND', ['isinactive', 'is', 'F']],
+                columns: ['internalid'],
+            })
+            .run()
+            .each((result) => {
+                ids.push(String(result.id));
+                return true;
+            });
+        return ids;
+    }
 
     /** Location mix from the expense and item sublists of a bill or credit. */
     function readLineMix(rec) {
@@ -81,18 +98,18 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
         });
     }
 
-    function handleBill(rec, type) {
+    function handleBill(rec, type, allowedLocationIds) {
         return handlers.buildBillLines({
             recordType: type,
             apAccountId: rec.getValue({ fieldId: 'account' }),
             total: Number(rec.getValue({ fieldId: 'usertotal' })) || 0,
             lineMix: readLineMix(rec),
             offsetLocationId: OFFSET_LOCATION_ID,
-            allowedLocationIds: ALLOWED_LOCATION_IDS,
+            allowedLocationIds,
         });
     }
 
-    function handlePayment(rec) {
+    function handlePayment(rec, allowedLocationIds) {
         const applied = [];
         const count = rec.getLineCount({ sublistId: 'apply' });
         for (let i = 0; i < count; i++) {
@@ -110,7 +127,7 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
             bankAccountId: rec.getValue({ fieldId: 'account' }),
             applied,
             offsetLocationId: OFFSET_LOCATION_ID,
-            allowedLocationIds: ALLOWED_LOCATION_IDS,
+            allowedLocationIds,
         });
     }
 
@@ -127,11 +144,14 @@ define(['N/record', 'N/log', './lib/glHandlers'], (record, log, handlers) => {
             log.audit({ title: 'Reclass start', details: JSON.stringify({ type, context: members(context), customLines: members(context.customLines) }) });
             let lines = [];
             let apAccountId = null;
+            const isReclassType = type === 'vendorbill' || type === 'vendorcredit' || type === 'vendorpayment';
+            const allowedLocationIds = isReclassType ? loadAllowedLocationIds() : [];
+            if (isReclassType) log.audit({ title: 'Reclass flagged locations', details: JSON.stringify(allowedLocationIds) });
             if (type === 'vendorbill' || type === 'vendorcredit') {
-                lines = handleBill(rec, type);
+                lines = handleBill(rec, type, allowedLocationIds);
                 apAccountId = rec.getValue({ fieldId: 'account' });
             } else if (type === 'vendorpayment') {
-                lines = handlePayment(rec);
+                lines = handlePayment(rec, allowedLocationIds);
                 apAccountId = rec.getValue({ fieldId: 'apacct' });
             }
             const entityId = rec.getValue({ fieldId: 'entity' });

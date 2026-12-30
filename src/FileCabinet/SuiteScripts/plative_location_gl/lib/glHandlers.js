@@ -7,11 +7,12 @@
 define(['./locationAllocation', './reclassLines'], (alloc, reclass) => {
     /**
      * Keep only allocation rows whose location is in allowedLocationIds.
-     * An empty or missing list keeps every row. Proportions are computed before
+     * A missing list (null or undefined) keeps every row. An empty list keeps none,
+     * so no flagged locations means no reclass. Proportions are computed before
      * filtering, so excluded locations never change the allowed locations' amounts.
      */
     function filterAllocation(allocation, allowedLocationIds) {
-        if (!allowedLocationIds || allowedLocationIds.length === 0) return allocation;
+        if (allowedLocationIds === null || allowedLocationIds === undefined) return allocation;
         const allowed = new Set(allowedLocationIds.map(String));
         return allocation.filter((row) => row.locationId !== null && allowed.has(String(row.locationId)));
     }

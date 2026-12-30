@@ -74,7 +74,11 @@ test('payment reclasses only allowed locations, AP and Bank', () => {
   expect(at(l, 'AP', '5')).toBe(0);
   expect(at(l, 'AP', '12')).toBe(0);
 });
-test('empty allowlist reclasses every location', () => {
+test('empty allowlist reclasses nothing', () => {
   const l = buildBillLines({ recordType: 'vendorbill', apAccountId: 'AP', total: 3800, lineMix: mix3, allowedLocationIds: [] });
+  expect(l).toEqual([]);
+});
+test('omitted allowlist reclasses every location', () => {
+  const l = buildBillLines({ recordType: 'vendorbill', apAccountId: 'AP', total: 3800, lineMix: mix3 });
   expect(at(l, 'AP', '12')).toBe(-1000);
 });
